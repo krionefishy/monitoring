@@ -4,21 +4,23 @@ permissions:
   contents: read
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(github.repository == 'krionefishy/monitoring' && github.event_name == 'push' &&
+      '["self-hosted", "Linux", "X64"]' || '["ubuntu-latest"]') }}
     services:
       primary:
         image: postgres:17-alpine
         env: {POSTGRES_DB: monitoring_v2_test, POSTGRES_USER: monitor, POSTGRES_PASSWORD: test}
-        ports: ['56432:5432']
+        ports: ['127.0.0.1::5432']
         options: --health-cmd "pg_isready -U monitor -d monitoring_v2_test" --health-interval 5s --health-timeout 3s --health-retries 20
       read:
         image: postgres:17-alpine
         env: {POSTGRES_DB: monitoring_v2_test, POSTGRES_USER: monitor, POSTGRES_PASSWORD: test}
-        ports: ['56433:5432']
+        ports: ['127.0.0.1::5432']
         options: --health-cmd "pg_isready -U monitor -d monitoring_v2_test" --health-interval 5s --health-timeout 3s --health-retries 20
       redis:
         image: redis:7-alpine
-        ports: ['56479:6379']
+        ports: ['127.0.0.1::6379']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,9 +28,15 @@ jobs:
       - run: pip install -r monitor-service/requirements-dev.txt
       - run: ruff check --config monitor-service/pyproject.toml monitor-service/app/v2 monitor-service/tests
       - run: pytest monitor-service/tests -q
-        env: {MONITOR_TEST_DATABASES: '1'}
+        env:
+          MONITOR_TEST_DATABASES: '1'
+          TEST_DATABASE_URL: postgresql+psycopg://monitor:test@127.0.0.1:${{ job.services.primary.ports['5432'] }}/monitoring_v2_test
+          TEST_READ_DATABASE_URL: postgresql+psycopg://monitor:test@127.0.0.1:${{ job.services.read.ports['5432'] }}/monitoring_v2_test
+          TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}/15
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(github.repository == 'krionefishy/monitoring' && github.event_name == 'push' &&
+      '["self-hosted", "Linux", "X64"]' || '["ubuntu-latest"]') }}
     defaults:
       run:
         working-directory: frontend
@@ -40,7 +48,9 @@ jobs:
       - run: npm run build
       - run: npm test
   docker-smoke:
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{ fromJSON(github.repository == 'krionefishy/monitoring' && github.event_name == 'push' &&
+      '["self-hosted", "Linux", "X64"]' || '["ubuntu-latest"]') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
